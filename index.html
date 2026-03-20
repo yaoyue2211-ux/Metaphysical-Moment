@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海边神龛：妈祖圣杯 3D</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background: linear-gradient(135deg, #001f3f, #000000);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'PingFang SC', 'Microsoft YaHei', serif;
+            color: #fff;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 环境海浪动效 */
+        .ocean {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 50vh;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .wave {
+            position: absolute;
+            bottom: -50px;
+            left: -10%;
+            width: 120%;
+            height: 300px;
+            background: radial-gradient(ellipse at center, rgba(30, 80, 150, 0.2) 0%, transparent 60%);
+            border-radius: 50%;
+            animation: wave 10s ease-in-out infinite alternate;
+        }
+
+        .wave2 {
+            bottom: -150px;
+            background: radial-gradient(ellipse at center, rgba(15, 60, 100, 0.3) 0%, transparent 70%);
+            animation: wave2 12s ease-in-out infinite alternate;
+        }
+
+        @keyframes wave {
+            0% {
+                transform: translate(0, 0) scale(1) rotate(-2deg);
+            }
+
+            100% {
+                transform: translate(40px, -20px) scale(1.05) rotate(2deg);
+            }
+        }
+
+        @keyframes wave2 {
+            0% {
+                transform: translate(0, 0) scale(1) rotate(2deg);
+            }
+
+            100% {
+                transform: translate(-30px, -40px) scale(1.1) rotate(-1deg);
+            }
+        }
+
+        /* 3D Canvas 容器 */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            /* 在背景之上，文字之下 */
+            pointer-events: none;
+            /* 让点击穿透给 UI 按钮 */
+        }
+
+        /* 页面主体内容容器 */
+        .content {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            /* 将UI推到下方 */
+            height: 100vh;
+            padding-bottom: 50px;
+            pointer-events: none;
+            /* 不干扰画布，不过此容器没有背景所以只对内部有形元素生效 */
+        }
+
+        .toss-btn,
+        .result-text {
+            pointer-events: auto;
+            /* 恢复UI点击交互 */
+        }
+
+        /* 掷杯交互按钮元素 */
+        .toss-btn {
+            background: linear-gradient(135deg, #d32f2f, #9a0007);
+            color: #fce8cc;
+            border: 2px solid #ff7961;
+            padding: 16px 48px;
+            font-size: 1.3rem;
+            font-family: inherit;
+            letter-spacing: 4px;
+            border-radius: 40px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(211, 47, 47, 0.4);
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            outline: none;
+            margin-bottom: 20px;
+        }
+
+        .toss-btn:hover {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 15px 35px rgba(211, 47, 47, 0.6);
+            text-shadow: 0 0 10px rgba(252, 232, 204, 0.5);
+        }
+
+        .toss-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .toss-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            border-color: #8c2020;
+        }
+
+        /* 掷杯结果解析文字 */
+        .result-text {
+            text-align: center;
+            max-width: 450px;
+            min-height: 120px;
+            transition: opacity 0.6s ease;
+            opacity: 1;
+            /* 初始可见 */
+        }
+
+        .result-text h2 {
+            font-size: 2.2rem;
+            margin: 0 0 15px 0;
+            color: #fce8cc;
+            text-shadow: 0 0 20px rgba(252, 232, 204, 0.4);
+            font-weight: 500;
+            letter-spacing: 2px;
+        }
+
+        .result-text p {
+            font-size: 1.15rem;
+            line-height: 1.8;
+            color: #aebfd4;
+            margin: 0;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+    <!-- 引入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+
+<body>
+
+    <!-- 背景海浪动效呼吸层 -->
+    <div class="ocean">
+        <div class="wave"></div>
+        <div class="wave2"></div>
+    </div>
+
+    <!-- 真实的 3D 画布容器 -->
+    <div id="canvas-container"></div>
+
+    <div class="content">
+        <button class="toss-btn" onclick="toss()">虔诚掷杯</button>
+
+        <div class="result-text" id="result-box">
+            <h2 id="result-title">心诚则灵</h2>
+            <p id="result-desc">在心中默念你的问题<br>点击掷杯，请神明指示（3D视角）</p>
+        </div>
+    </div>
+
+    <script>
+        // -----------------------
+        // Three.js 核心初始化
+        // -----------------------
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        // 微调透视相机视场，聚焦于圣杯
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 1000);
+        camera.position.set(0, 140, 60);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // -----------------------
+        // 布光 (Lighting)
+        // -----------------------
+        // 顶部主光（米白色，带阴影），完全居中使左右亮度一致
+        const mainLight = new THREE.DirectionalLight(0xfffce8, 1.5);
+        mainLight.position.set(0, 180, 50);
+        mainLight.castShadow = true;
+        mainLight.shadow.mapSize.width = 1024;
+        mainLight.shadow.mapSize.height = 1024;
+        mainLight.shadow.camera.near = 10;
+        mainLight.shadow.camera.far = 400;
+        mainLight.shadow.camera.left = -100;
+        mainLight.shadow.camera.right = 100;
+        mainLight.shadow.camera.top = 100;
+        mainLight.shadow.camera.bottom = -100;
+        mainLight.shadow.bias = -0.001;
+        scene.add(mainLight);
+
+        // 侧面补光：在两侧均放置偏蓝微光，杜绝背光死角
+        const fillLightL = new THREE.PointLight(0x4a90e2, 0.5);
+        fillLightL.position.set(-100, 50, 50);
+        scene.add(fillLightL);
+
+        const fillLightR = new THREE.PointLight(0x4a90e2, 0.5);
+        fillLightR.position.set(100, 50, 50);
+        scene.add(fillLightR);
+
+        // 背面轮廓主光：使杯体的厚度边泛出高光
+        const rimLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        rimLight.position.set(0, 50, -100);
+        scene.add(rimLight);
+
+        // 环境光底色拉高
+        const ambientLight = new THREE.AmbientLight(0x505050, 1.0);
+        scene.add(ambientLight);
+
+        // 阴影承接平面（不可见，仅渲染阴影）
+        const planeGeo = new THREE.PlaneGeometry(1000, 1000);
+        const shadowMat = new THREE.ShadowMaterial({ opacity: 0.3 });
+        const floor = new THREE.Mesh(planeGeo, shadowMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -6; // 配合厚度让杯子落在地面的高度视觉准确
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // -----------------------
+        // 木纹材质生成
+        // -----------------------
+        // 利用 Canvas 2D 绘制简单的柏林噪声替代图像纹理，保证单文件独立运行
+        function generateWoodTexture(isBump) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // 底色
+            ctx.fillStyle = isBump ? '#808080' : '#8B4513';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // 绘制横向木纹
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 300; i++) {
+                ctx.beginPath();
+                let y = Math.random() * 512;
+                ctx.moveTo(0, y);
+
+                // 颜色和颠簸深度
+                if (isBump) {
+                    let c = 50 + Math.random() * 100;
+                    ctx.strokeStyle = `rgb(${c},${c},${c})`;
+                } else {
+                    ctx.strokeStyle = `rgba(60, 20, 5, ${0.1 + Math.random() * 0.2})`;
+                }
+
+                let freq = 0.01 + Math.random() * 0.02;
+                for (let x = 0; x <= 512; x += 20) {
+                    ctx.lineTo(x, y + Math.sin(x * freq + y) * 15 + (Math.random() - 0.5) * 5);
+                }
+                ctx.stroke();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            // 因为挤出沿Z，纹理映射方式调整一下以自然依附表面
+            tex.rotation = Math.PI / 2;
+            return tex;
+        }
+
+        const woodColorMap = generateWoodTexture(false);
+        const woodBumpMap = generateWoodTexture(true);
+
+        const jiaobeiMaterial = new THREE.MeshStandardMaterial({
+            color: 0x8B4513,          // 原木深色为主
+            roughness: 0.75,          // 高粗糙度木质
+            metalness: 0.05,          // 几乎无金属光泽
+            map: woodColorMap,
+            bumpMap: woodBumpMap,
+            bumpScale: 0.02
+        });
+
+        // -----------------------
+        // 圣杯真·3D物理曲面构造
+        // -----------------------
+        // 真实的筊杯是一个被弯曲的半椭球体。
+        // 我们通过修改半球体与底面圆的顶点坐标来实现这一特殊的“腰果”/弯月形。
+
+        function createTrueJiaobeiGeometry() {
+            // 1. 创建半球壳 (代表凸面)
+            // 纬度从顶部到赤道 (PI/2), 形成一个底面在 XZ 平面上的圆顶。
+            const domeGeo = new THREE.SphereGeometry(1, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
+            
+            // 2. 创建平底盖 (代表平面)
+            const capGeo = new THREE.CircleGeometry(1, 64);
+            // Circle 默认为 XY 平面朝 +Z，将其旋转至 XZ 平面朝 -Y
+            capGeo.rotateX(Math.PI / 2); 
+
+            // 定义对顶点进行缩放和弯曲变形（形变数学魔法）
+            function deform(geometry) {
+                const pos = geometry.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    let x = pos.getX(i);
+                    let y = pos.getY(i);
+                    let z = pos.getZ(i);
+
+                    // A. 缩放变身为狭长的半椭球
+                    x *= 8.5;  // 宽度 (肚子的宽)
+                    y *= 12;   // 厚度/拱起高度 
+                    z *= 25;   // 长度 (两头尖尖)
+
+                    // B. 沿 Z 轴两端进行 X 轴的弯曲操作 (二次函数曲线)
+                    // 当 z = 0 时，中心点不变; 当 z = ±25 时，端点向正 X 偏移
+                    const t = z / 25; 
+                    x += 8.5 * t * t; 
+
+                    // C. 整体下移一半高度，使物体的旋转中心在几何的质量中心，底边下探到 -6
+                    y -= 6;
+                    
+                    // 彻底移除顶点直接负数翻转（这样会翻转法线，导致背向渲染、变暗和正反面倒错）
+
+                    pos.setXYZ(i, x, y, z);
+                }
+                geometry.computeVertexNormals();
+            }
+
+            deform(domeGeo);
+            deform(capGeo);
+
+            const domeMesh = new THREE.Mesh(domeGeo, jiaobeiMaterial);
+            domeMesh.castShadow = true;
+            domeMesh.receiveShadow = true;
+
+            const capMesh = new THREE.Mesh(capGeo, jiaobeiMaterial);
+            capMesh.castShadow = true;
+            capMesh.receiveShadow = true;
+
+            // 合并进同一个对象的 Group 中
+            const group = new THREE.Group();
+            group.add(domeMesh);
+            group.add(capMesh);
+            return group;
+        }
+
+        // -----------------------
+        // 创建左右圣杯实例
+        // -----------------------
+        const leftBlock = createTrueJiaobeiGeometry(); 
+        scene.add(leftBlock);
+
+        // 直接复用同样法线正常的模型，利用 Three.js Group 层的完美旋转 180 度来实现物理镜像（杜绝黑面、正反错误）
+        const rightBlock = createTrueJiaobeiGeometry(); 
+        scene.add(rightBlock);
+
+        // 记录状态用于动画管理
+        const state = {
+            left: { isResting: true, xStart: Math.PI, xTarget: Math.PI, yTarget: 0, zTarget: 0, animT: 1, delay: 0 },
+            right: { isResting: true, xStart: 0, xTarget: 0, yTarget: Math.PI, zTarget: 0, animT: 1, delay: 100 }
+        };
+
+        // 初始静置姿态：紧凑置于屏幕中上方 Z = -15 区域，(-15, 15) 隔开足量身位（宽17）互不重叠
+        // 当前形体设计：凸面 = +Y, 平面 = -Y。
+        // 平面朝上需要旋转 PI 使得 -Y 朝向世界天空。
+        leftBlock.position.set(-15, 0, -15);
+        leftBlock.rotation.set(Math.PI, 0, Math.PI * 0.05); // 平面朝上 (Yin)
+
+        rightBlock.position.set(15, 0, -15);
+        // 右杯因为要产生天然镜像结构，它的基础 yaw (Y轴旋转) 必须是 PI ！
+        // 然后再加入基础卧倒朝向，当前设定其为凸面朝上 (Yang)，故 rotation.x = 0。
+        rightBlock.rotation.set(0, Math.PI, -Math.PI * 0.05);
+
+        // -----------------------
+        // 渲染循环与抛掷缓动引擎
+        // -----------------------
+        let lastTime = performance.now();
+
+        // 缓动函数 EaseOutCubic 
+        function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+
+            // 若不用此 dt 则可忽略，主要基于时间插值
+            // const dt = (now - lastTime) / 1000;
+            lastTime = now;
+
+            ["left", "right"].forEach(side => {
+                const block = side === 'left' ? leftBlock : rightBlock;
+                const s = state[side];
+
+                if (!s.isResting && now > s.startTime) {
+                    let t = (now - s.startTime) / s.duration;
+                    if (t > 1) t = 1;
+
+                    // 1. 三轴随跳动疯狂滚转并用缓动收敛到底部角度
+                    const easeRot = easeOutCubic(t);
+                    block.rotation.x = s.xStart + (s.xTarget - s.xStart) * easeRot;
+                    block.rotation.y = s.yStart + (s.yTarget - s.yStart) * easeRot;
+                    block.rotation.z = s.zStart + (s.zTarget - s.zStart) * easeRot;
+
+                    // 2. Y轴高度抛物线 + 弹跳缓动效果
+                    // 分三段：0-0.6 主抛物线；0.6-0.85 第一下着陆弹跳；0.85-1 第二下微弹
+                    let yPos = 0;
+                    if (t < 0.6) {
+                        let fT = t / 0.6; // 0~1
+                        yPos = Math.sin(fT * Math.PI) * 120; // 腾空高度 120
+                    } else if (t < 0.85) {
+                        let bT = (t - 0.6) / 0.25;
+                        yPos = Math.sin(bT * Math.PI) * 30; // 第一下反弹高 30
+                    } else {
+                        let bT2 = (t - 0.85) / 0.15;
+                        yPos = Math.sin(bT2 * Math.PI) * 8; // 第二下微弹 8
+                    }
+                    block.position.y = yPos;
+
+                    // 3. XZ方向落地推演
+                    block.position.x = s.posXStart + (s.posXTarget - s.posXStart) * easeRot;
+                    block.position.z = s.posZStart + (s.posZTarget - s.posZStart) * easeRot;
+
+                    if (t === 1) {
+                        s.isResting = true;
+                    }
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // 自适应窗口
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // -----------------------
+        // 掷杯触发逻辑与结果判定
+        // -----------------------
+        function toss() {
+            // 防止抛甩期间被重复点击干涉
+            if (!state.left.isResting || !state.right.isResting) return;
+
+            const btn = document.querySelector('.toss-btn');
+            const resultBox = document.getElementById('result-box');
+            btn.disabled = true;
+            resultBox.style.opacity = 0;
+
+            // 1. 根据提示，计算随机结局 
+            // 如果 leftFlatUp = true 意味着平面向上。由于我们的形体平缓的一面位于本地Y+方向。
+            // 当 rotation.x = 0 (或者偶数倍 PI) 时，Y向上对齐世界坐标系Y轴，所以平面朝上。
+            const leftFlatUp = Math.random() > 0.5;
+            const rightFlatUp = Math.random() > 0.5;
+
+            // 基础空翻圈数
+            const flipsBase = Math.PI * 6; // 翻滚 3 圈
+
+            const now = performance.now();
+
+            ["left", "right"].forEach(side => {
+                const s = state[side];
+                const block = side === 'left' ? leftBlock : rightBlock;
+                const isFlatUp = side === 'left' ? leftFlatUp : rightFlatUp;
+
+                s.isResting = false;
+                s.startTime = now + (side === 'left' ? 0 : 150); // 右侧晚起飞落下错开逼真打击感
+                s.duration = 2000;
+
+                // 统一基准与取余，保证从上一次的姿态起飞并连续
+                s.xStart = block.rotation.x % (Math.PI * 2);
+                s.yStart = block.rotation.y % (Math.PI * 2);
+                s.zStart = block.rotation.z % (Math.PI * 2);
+                s.posXStart = block.position.x;
+                s.posZStart = block.position.z;
+
+                // 目标 Y 轴对齐：
+                // 形体平面在 -Y 方向。如果 isFlatUp （平面朝上），需要 rotation.x = PI。
+                // 如果凸面朝上 (isFlatUp 为 false)，rotation.x = 0。
+                let targetXOffset = isFlatUp ? Math.PI : 0;
+
+                s.xTarget = s.xStart - (s.xStart % (Math.PI * 2)) + flipsBase + targetXOffset;
+                // 添加横向偏航角散开度：左杯基准 0，右杯因为纯转镜像基准 PI
+                const baseYTarget = side === 'left' ? 0 : Math.PI;
+                s.yTarget = baseYTarget + (Math.random() - 0.5) * 1.5; 
+                // 添加左右微摇摆
+                s.zTarget = (Math.random() - 0.5) * 0.15;
+
+                // XY地表物理分散碰撞避免穿模：
+                // 将左右圣杯绝对聚拢在“屏幕中上方”，左侧锚定 X=-15，右侧锚定 X=15。双杯最宽17，间距30，必定无缝隙重叠。
+                const baseTargetX = side === 'left' ? -15 : 15;
+                s.posXTarget = baseTargetX + (Math.random() - 0.5) * 4; // 限制极小位移 ±2，绝对防止触碰
+                s.posZTarget = -15 + (Math.random() - 0.5) * 6; // 固定在 Z = -15 (中上方视野)
+            });
+
+            // 等动画播完，展示结果判词文本
+            setTimeout(() => {
+                const resultTitle = document.getElementById('result-title');
+                const resultDesc = document.getElementById('result-desc');
+
+                let rTitle = '';
+                let rDesc = '';
+
+                // 需求条件判读：
+                // 只有两杯状态不同是一正一反为 圣杯
+                // 凸面朝上 = 笑杯。(双凸面)
+                // 平面朝上 = 阴杯。(双平面)
+
+                if (leftFlatUp !== rightFlatUp) {
+                    rTitle = '圣杯';
+                    rDesc = '一平面一凸面：神明允诺，大吉大利。<br>如你所愿，一切顺利。';
+                } else if (!leftFlatUp && !rightFlatUp) {
+                    // 两者均为凸面朝上 (Convex Up)
+                    rTitle = '笑杯';
+                    rDesc = '双凸面朝上：神明在笑，状况不明。<br>表明状况未明、不可知，请重新请示。';
+                } else {
+                    // 两者均为平面朝上 (Flat Up)
+                    rTitle = '阴杯';
+                    rDesc = '双平面朝上：神明不允，不可行。<br>或有所隐情不宜强求，请三思。';
+                }
+
+                resultTitle.innerHTML = rTitle;
+                resultDesc.innerHTML = rDesc;
+                resultBox.style.opacity = 1;
+                btn.disabled = false;
+            }, 2400);
+        }
+    </script>
+</body>
+
+</html>
